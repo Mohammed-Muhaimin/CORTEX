@@ -162,7 +162,7 @@ export default function CortexPage() {
       <main className="container mx-auto p-4 md:p-8">
         <header className="mb-8 flex items-center gap-3">
           <BrainCircuit className="size-8 text-primary" />
-          <h1 className="text-3xl font-bold font-headline">Cortex</h1>
+          <h1 className="text-3xl font-bold font-headline">CORTEX.ai</h1>
         </header>
 
         <Card className="w-full">
