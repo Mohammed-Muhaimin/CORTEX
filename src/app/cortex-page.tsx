@@ -13,6 +13,7 @@ import {
   Server,
   ShieldCheck,
   Target,
+  Upload,
 } from 'lucide-react';
 
 import { generateAttackNarrative } from '@/ai/flows/generate-attack-narrative';
@@ -162,7 +163,7 @@ export default function CortexPage() {
       <main className="container mx-auto p-4 md:p-8">
         <header className="mb-8 flex items-center gap-3">
           <BrainCircuit className="size-8 text-primary" />
-          <h1 className="text-3xl font-bold font-headline">CORTEX.ai</h1>
+          <h1 className="text-3xl font-bold font-headline">CORTEX.AI</h1>
         </header>
 
         <Card className="w-full">
@@ -182,7 +183,7 @@ export default function CortexPage() {
               disabled={isLoading}
             />
           </CardContent>
-          <CardFooter>
+          <CardFooter className="flex gap-2">
             <Button
               onClick={handleAnalyze}
               disabled={isLoading || !inputText}
@@ -196,6 +197,21 @@ export default function CortexPage() {
               ) : (
                 'Analyze'
               )}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={isLoading}
+              className="w-full sm:w-auto"
+              onClick={() => {
+                // Placeholder for log ingestion logic
+                toast({
+                  title: 'Feature not implemented',
+                  description: 'Log ingestion is coming soon!',
+                });
+              }}
+            >
+              <Upload className="mr-2 h-4 w-4" />
+              Ingest Log File
             </Button>
           </CardFooter>
         </Card>

@@ -3,7 +3,7 @@ import { Toaster } from '@/components/ui/toaster';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CORTEX.ai',
+  title: 'CORTEX.AI',
   description: 'AI-powered cybersecurity threat analysis and narrative generation.',
 };
 
