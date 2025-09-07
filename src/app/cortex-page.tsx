@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useRef, type ChangeEvent } from 'react';
 import type { FC } from 'react';
 import {
   AlertTriangle,
@@ -120,6 +120,7 @@ export default function CortexPage() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [results, setResults] = useState<AnalysisResults | null>(null);
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleAnalyze = async () => {
     if (!inputText.trim()) {
@@ -158,6 +159,36 @@ export default function CortexPage() {
     }
   };
 
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target?.result as string;
+      setInputText(text);
+      toast({
+        title: 'File Loaded',
+        description: `Successfully loaded ${file.name}.`,
+      });
+    };
+    reader.onerror = () => {
+      toast({
+        variant: 'destructive',
+        title: 'File Read Error',
+        description: `Failed to read ${file.name}.`,
+      });
+    };
+    reader.readAsText(file);
+
+    // Reset file input to allow re-uploading the same file
+    event.target.value = '';
+  };
+
+  const handleIngestClick = () => {
+    fileInputRef.current?.click();
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <main className="container mx-auto p-4 md:p-8">
@@ -170,7 +201,7 @@ export default function CortexPage() {
           <CardHeader>
             <CardTitle>Threat Analysis Input</CardTitle>
             <CardDescription>
-              Paste unstructured text (logs, reports, articles) to generate a
+              Paste unstructured text (logs, reports, articles) or upload a log file to generate a
               cybersecurity analysis.
             </CardDescription>
           </CardHeader>
@@ -202,17 +233,18 @@ export default function CortexPage() {
               variant="outline"
               disabled={isLoading}
               className="w-full sm:w-auto"
-              onClick={() => {
-                // Placeholder for log ingestion logic
-                toast({
-                  title: 'Feature not implemented',
-                  description: 'Log ingestion is coming soon!',
-                });
-              }}
+              onClick={handleIngestClick}
             >
               <Upload className="mr-2 h-4 w-4" />
               Ingest Log File
             </Button>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              className="hidden"
+              accept=".log,.txt,.json,.csv,text/*"
+            />
           </CardFooter>
         </Card>
 
@@ -319,3 +351,5 @@ export default function CortexPage() {
     </div>
   );
 }
+
+    
