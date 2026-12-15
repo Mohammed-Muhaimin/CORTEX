@@ -1,14 +1,17 @@
-import streamlit as st
-import sys
+import json
 import os
-import google.generativeai as genai
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+
+import pandas as pd
+import streamlit as st
 
 # Add current directory to path
 sys.path.append(os.path.dirname(__file__))
 
-# Import modules
-from src.utils import predict_attack_tactics, generate_d3fend_playbook
-from src.log_engine import LogIngestor, IoCExtractor
+from src.log_engine import IoCExtractor, LogIngestor, ThreatClassifier
+from src.utils import generate_d3fend_playbook, predict_attack_tactics
 from src.vt_scanner import VirusTotalValidator
 
 # --- CONFIG ---
@@ -20,190 +23,206 @@ with st.sidebar:
     st.title("CORTEX")
     st.caption("Automated Threat Intelligence & D3FEND Mapper")
     st.markdown("---")
-    
-    # API Inputs
-    gemini_api_key = st.text_input("Google Gemini API Key", type="password")
+
+    gemini_api_key = st.text_input("Google Gemini API Key (For Playbooks)", type="password")
     vt_api_key = st.text_input("VirusTotal API Key (Optional)", type="password")
-    
+    selected_model = st.selectbox(
+        "Gemini Model",
+        ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"],
+        index=0,
+    )
+
     st.markdown("### 🛠️ Troubleshooting")
-    debug_mode = st.checkbox("Enable Debug Mode", value=False, help="Show raw AI decisions for every line.")
-    
+    debug_mode = st.checkbox("Enable Debug Mode", value=False, help="Show rule match details for every pattern.")
+
     if not gemini_api_key:
-        st.warning("⚠️ Gemini API Key required")
+        st.info("ℹ️ Gemini API Key is only needed for D3FEND Playbook generation.")
 
-# --- HELPER: ROW-LEVEL ANALYSIS ---
-def analyze_single_line(log_template, api_key):
-    """
-    Categorizes a single log line into a threat type.
-    """
-    if not api_key: return "Error: No API Key"
-    try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-3.8-flash')
-        prompt = f"""
-        You are a security log analyzer.
-        Classify this log pattern into ONE category.
-        
-        Log: "{log_template}"
-        
-        Categories:
-        - SQL Injection (if contains UNION, SELECT, OR 1=1)
-        - XSS (if contains <script>)
-        - Path Traversal (if contains ../)
-        - Brute Force (if status 401/403)
-        - Benign (if normal traffic 200 OK)
-        
-        Output ONLY the Category Name.
-        """
-        response = model.generate_content(prompt)
-        return response.text.strip()
-    except Exception as e:
-        return f"API Error: {str(e)}"
 
-# --- HELPER: EXECUTIVE SUMMARY ---
-def generate_executive_summary(attacks_list, api_key):
-    if not api_key or not attacks_list: return "No significant threats detected."
-    try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-3.8-flash')
-        unique_attacks = list(set(attacks_list))
-        attacks_str = ", ".join(unique_attacks)
-        
-        prompt = f"""
-        You are a CISO. 
-        Attacks found: [{attacks_str}].
-        Write ONE professional summary sentence (max 20 words).
-        """
-        response = model.generate_content(prompt)
-        return response.text.strip()
-    except:
-        return "Multiple security incidents detected."
+# --- HELPERS ---
+def build_executive_summary(attacks_list: list[str], total_patterns: int) -> str:
+    """Build a deterministic incident summary without calling an LLM."""
+    unique_attacks = sorted(set(attacks_list))
+    attacks_str = ", ".join(unique_attacks)
+    return f"Detected {attacks_str} activity across {len(attacks_list)} of {total_patterns} distilled log patterns."
+
+
+def compute_severity(attacks_list: list[str]) -> str:
+    """Assign an incident severity level based on detected attack types."""
+    unique = set(attacks_list)
+    if "SQL Injection" in unique or "Path Traversal" in unique:
+        return "CRITICAL" if len(unique) >= 2 else "HIGH"
+    if "XSS" in unique or "Brute Force" in unique:
+        return "MEDIUM"
+    return "LOW"
+
+
+def build_markdown_report(summary: str, severity: str, tactics: list[str], evidence: list[dict], iocs: dict) -> str:
+    """Format analysis results as a downloadable Markdown report."""
+    lines = [
+        "# CORTEX Incident Report",
+        f"- **Generated (UTC):** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}",
+        f"- **Severity:** {severity}",
+        f"- **Summary:** {summary}",
+        f"- **Predicted MITRE ATT&CK:** {', '.join(tactics) if tactics else 'N/A'}",
+        "",
+        "## Technical Evidence",
+    ]
+    for item in evidence:
+        lines.append(f"- **{item['type']}** ({item['reason']}): `{item['log']}`")
+    lines.append("")
+    lines.append("## Extracted IoCs")
+    lines.append("```json")
+    lines.append(json.dumps(iocs, indent=2))
+    lines.append("```")
+    return "\n".join(lines)
+
 
 # --- MAIN UI ---
 st.title("🧠 CORTEX: The AI Threat Translator")
 tab1, tab2 = st.tabs(["📝 Text Analysis", "🕵️ Log Hunter"])
 
-# TAB 1: TEXT ANALYSIS (Unchanged)
+# TAB 1: TEXT ANALYSIS
 with tab1:
     user_input = st.text_area("Paste Threat Text:", height=200)
     if st.button("Analyze Text", type="primary"):
         res, raw = predict_attack_tactics(user_input)
         if res:
-            st.success(f"Identified: {res}")
+            st.success(f"Identified: {', '.join(res)}")
             if gemini_api_key:
                 with st.spinner("Generating Playbook..."):
-                    st.markdown(generate_d3fend_playbook(raw, gemini_api_key))
+                    st.markdown(generate_d3fend_playbook(raw, gemini_api_key, selected_model))
+            else:
+                st.info("Enter a Google Gemini API Key in the sidebar to generate a D3FEND Playbook.")
 
 # TAB 2: LOG HUNTER
 with tab2:
     uploaded_log = st.file_uploader("Upload Logs", type=["log", "txt"])
-    
+
     if uploaded_log:
         ingestor = LogIngestor()
+        classifier = ThreatClassifier()
         ioc_scanner = IoCExtractor()
         vt_validator = VirusTotalValidator(vt_api_key)
-        
-        # 1. PROCESS (Drain Algorithm)
+
         templates = ingestor.distill_logs(uploaded_log)
-        
-        # Read raw content for IoC extraction
         uploaded_log.seek(0)
         raw_content = uploaded_log.read().decode("utf-8", errors="ignore")
         found_iocs = ioc_scanner.extract(raw_content)
-        
+
         st.info(f"Compressed log file into **{len(templates)} unique patterns**.")
-        
-        # --- THE FIX: SHOW REDUCED LOGS IMMEDIATELY ---
-        # This ensures you see the Drain Algorithm results even if the AI fails later.
+
         with st.expander(f"📉 View Distilled Log Patterns ({len(templates)} unique lines)", expanded=True):
             st.code("\n".join(templates), language="text")
-            st.caption("These are the unique patterns extracted by the Drain algorithm.")
-        
+            st.caption("Unique patterns extracted by the log distiller.")
+
         col_a, col_b = st.columns([2, 1])
-        
+
         with col_a:
             st.subheader("🧠 Executive Threat Summary")
-            
+
             if st.button("Start Full Analysis", type="primary"):
-                if not gemini_api_key:
-                    st.error("Please enter Gemini API Key in sidebar.")
+                threats_found = []
+                evidence_log = []
+
+                for template in templates:
+                    category, reason = classifier.classify(template)
+                    if debug_mode:
+                        st.caption(f"📝 `{template[:45]}...` → **{category}** ({reason})")
+                    if category != "Benign":
+                        threats_found.append(category)
+                        evidence_log.append({"type": category, "reason": reason, "log": template})
+
+                if threats_found:
+                    summary_sentence = build_executive_summary(threats_found, len(templates))
+                    severity = compute_severity(threats_found)
+                    pred_results, raw_techniques = predict_attack_tactics(summary_sentence)
+
+                    st.session_state["last_analysis"] = {
+                        "summary": summary_sentence,
+                        "severity": severity,
+                        "threats": threats_found,
+                        "evidence": evidence_log,
+                        "pred_results": pred_results,
+                        "raw_techniques": raw_techniques,
+                        "iocs": found_iocs,
+                    }
                 else:
-                    threats_found = []
-                    evidence_log = []
-                    api_error_occurred = False
-                    
-                    progress_bar = st.progress(0)
-                    status_text = st.empty()
-                    
-                    for i, template in enumerate(templates):
-                        status_text.text(f"Analyzing pattern {i+1}/{len(templates)}...")
-                        
-                        # 1. Classify this line
-                        category = analyze_single_line(template, gemini_api_key)
-                        
-                        # Check for API Errors explicitly
-                        if "API Error" in category:
-                            api_error_occurred = True
-                            if debug_mode:
-                                st.error(f"⚠️ API Failure on line {i+1}: {category}")
-                            continue # Skip this line
+                    st.session_state.pop("last_analysis", None)
+                    st.success("✅ No active threats detected. System appears secure.")
 
-                        # DEBUGGER: Show raw decision if enabled
-                        if debug_mode:
-                            st.caption(f"📝 Pattern: `{template[:40]}...` -> **AI Said:** `{category}`")
+            if "last_analysis" in st.session_state:
+                analysis = st.session_state["last_analysis"]
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Severity", analysis["severity"])
+                m2.metric("Malicious Patterns", len(analysis["threats"]))
+                m3.metric("Unique Attack Types", len(set(analysis["threats"])))
 
-                        # 2. Logic: Only add if NOT benign
-                        if category and "Benign" not in category and "Error" not in category:
-                            threats_found.append(category)
-                            evidence_log.append({"type": category, "log": template})
-                        
-                        progress_bar.progress((i + 1) / len(templates))
-                    
-                    status_text.empty()
-                    
-                    # --- STEP B: RESULT ---
-                    if api_error_occurred and not threats_found:
-                         st.warning("⚠️ Analysis incomplete due to API errors (Rate Limit or Key Issue). Check Debug Mode for details.")
-                    
-                    elif threats_found:
-                        summary_sentence = generate_executive_summary(threats_found, gemini_api_key)
-                        
-                        st.error(f"🚨 **INCIDENT REPORT:** {summary_sentence}")
-                        
-                        # Predict MITRE
-                        pred_results, _ = predict_attack_tactics(summary_sentence)
-                        if pred_results:
-                            st.markdown(f"**🎯 Primary MITRE Tactic:** `{pred_results[0]}`")
-                        
-                        with st.expander("📄 View Technical Evidence"):
-                            for item in evidence_log:
-                                st.markdown(f"**Type:** {item['type']}")
-                                st.code(item['log'], language="bash")
-                                st.divider()
+                st.error(f"🚨 **INCIDENT REPORT:** {analysis['summary']}")
+
+                if analysis["pred_results"]:
+                    st.markdown(f"**🎯 Primary MITRE Tactic:** {analysis['pred_results'][0]}")
+
+                counts = Counter(analysis["threats"])
+                st.bar_chart(pd.DataFrame.from_dict(counts, orient="index", columns=["Patterns"]))
+
+                with st.expander("📄 View Technical Evidence"):
+                    for item in analysis["evidence"]:
+                        st.markdown(f"**Type:** {item['type']} ({item['reason']})")
+                        st.code(item["log"], language="bash")
+                        st.divider()
+
+                if st.button("Generate D3FEND Playbook (Gemini)"):
+                    if not gemini_api_key:
+                        st.warning("Enter your Google Gemini API Key in the sidebar.")
                     else:
-                        st.success("✅ No active threats detected. System appears secure.")
-                        if debug_mode:
-                            st.warning("Debug Note: The AI classified all lines as 'Benign'.")
+                        st.markdown(
+                            generate_d3fend_playbook(analysis["raw_techniques"], gemini_api_key, selected_model)
+                        )
+
+                report_md = build_markdown_report(
+                    analysis["summary"],
+                    analysis["severity"],
+                    analysis["pred_results"],
+                    analysis["evidence"],
+                    analysis["iocs"],
+                )
+                st.download_button(
+                    "⬇️ Download Incident Report (.md)",
+                    data=report_md,
+                    file_name="cortex_incident_report.md",
+                    mime="text/markdown",
+                )
 
         with col_b:
             st.subheader("🔎 Evidence (IoCs)")
-            if "IP_Address" in found_iocs:
-                ips = found_iocs["IP_Address"][:10]
-                st.write(f"Found {len(found_iocs['IP_Address'])} IPs")
-                
-                if st.button("Check Reputation"):
-                    if not vt_api_key:
-                        st.error("Enter VirusTotal Key")
-                    else:
-                        for ip in ips:
-                            rep = vt_validator.check_ip(ip)
-                            if "error" in rep:
-                                st.caption(f"{ip}: {rep['error']}")
-                            elif rep['risk'] == "CRITICAL":
-                                st.error(f"🛑 {ip} | Score: {rep['score']}")
-                            elif rep['risk'] == "WARNING":
-                                st.warning(f"⚠️ {ip} | Score: {rep['score']}")
-                            else:
-                                st.success(f"✅ {ip} | Safe")
-            else:
-                st.write("No IPs found.")
+            ips = found_iocs.get("IP_Address", [])[:10]
+            hashes = (found_iocs.get("MD5_Hash", []) + found_iocs.get("SHA256_Hash", []))[:5]
+            st.write(f"Found {len(found_iocs.get('IP_Address', []))} IPs, {len(hashes)} Hashes")
+
+            if (ips or hashes) and st.button("Check Reputation"):
+                if not vt_api_key:
+                    st.error("Enter VirusTotal Key in sidebar")
+                else:
+                    for ip in ips:
+                        rep = vt_validator.check_ip(ip)
+                        if "error" in rep:
+                            st.caption(f"{ip}: {rep['error']}")
+                        elif rep["risk"] == "CRITICAL":
+                            st.error(f"🛑 {ip} | Score: {rep['score']}")
+                        elif rep["risk"] == "WARNING":
+                            st.warning(f"⚠️ {ip} | Score: {rep['score']}")
+                        else:
+                            st.success(f"✅ {ip} | Safe")
+                    for h in hashes:
+                        rep = vt_validator.check_hash(h)
+                        if "error" in rep:
+                            st.caption(f"{h[:12]}...: {rep['error']}")
+                        elif rep["risk"] == "CRITICAL":
+                            st.error(f"🛑 {h[:12]}... | Score: {rep['score']}")
+                        elif rep["risk"] == "WARNING":
+                            st.warning(f"⚠️ {h[:12]}... | Score: {rep['score']}")
+                        else:
+                            st.success(f"✅ {h[:12]}... | Safe")
+            elif not ips and not hashes:
+                st.write("No IPs or hashes found.")

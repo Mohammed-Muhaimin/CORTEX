@@ -1,7 +1,7 @@
 streamlit
 transformers
 torch
-google-generativeai
+google-genai
 huggingface_hub
 pandas
 requests

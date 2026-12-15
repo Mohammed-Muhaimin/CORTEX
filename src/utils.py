@@ -2,7 +2,7 @@ import streamlit as st
 import torch
 import pickle
 import os
-import google.generativeai as genai
+from google import genai
 from transformers import AutoTokenizer, AutoModelForSequenceClassification, AutoConfig
 from huggingface_hub import hf_hub_download
 
@@ -41,16 +41,15 @@ def load_attack_model():
 ATTACK_TOKENIZER, ATTACK_MODEL, ID2LABEL_MAP, TTP_NAMES = load_attack_model()
 
 # --- 3. GEMINI D3FEND ENGINE ---
-def generate_d3fend_playbook(identified_techniques, api_key):
+def generate_d3fend_playbook(identified_techniques, api_key, model_name="gemini-3.5-flash-lite"):
     """
     Uses Google Gemini to map ATT&CK Techniques -> D3FEND Countermeasures.
     """
     if not api_key:
         return "⚠️ Please enter your Google Gemini API Key in the sidebar to generate the playbook."
     
-    # Configure Gemini
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel('gemini-3.8-flash')
+    # Configure Gemini client
+    client = genai.Client(api_key=api_key)
 
     # Construct the Prompt
     tech_list_str = "\n".join([f"- {t}" for t in identified_techniques])
@@ -76,7 +75,7 @@ def generate_d3fend_playbook(identified_techniques, api_key):
 
     try:
         with st.spinner("🧠 Gemini is consulting the D3FEND Matrix..."):
-            response = model.generate_content(prompt)
+            response = client.models.generate_content(model=model_name, contents=prompt)
             return response.text
     except Exception as e:
         return f"❌ Error generating playbook: {e}"

@@ -105,4 +105,24 @@ class IoCExtractor:
                 found_iocs[ioc_type] = matches
                 
         return found_iocs
+
+
+# --- 3. DETERMINISTIC THREAT CLASSIFIER (No LLM Required) ---
+class ThreatClassifier:
+    """Rule-based classifier for distilled log patterns."""
+
+    RULES = [
+        ("SQL Injection", re.compile(r"(?:UNION\s+SELECT|OR\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+|SLEEP\(|xp_cmdshell|--\s)", re.IGNORECASE)),
+        ("XSS", re.compile(r"(?:<script|onerror\s*=|onload\s*=|javascript:)", re.IGNORECASE)),
+        ("Path Traversal", re.compile(r"(?:\.\./|/etc/passwd|/proc/self/environ|win\.ini)", re.IGNORECASE)),
+        ("Brute Force", re.compile(r"(?:POST\s+/.*login.*\b(?:401|403)\b|\b(?:401|403)\b.*POST\s+/.*login|wp-login\.php.*\b(?:401|403)\b)", re.IGNORECASE)),
+    ]
+
+    def classify(self, log_template: str) -> tuple[str, str]:
+        """Return (category, reason) for a single distilled log pattern."""
+        for category, pattern in self.RULES:
+            match = pattern.search(log_template)
+            if match:
+                return category, f"Matched rule: `{match.group(0)}`"
+        return "Benign", "No attack signature matched"
         
