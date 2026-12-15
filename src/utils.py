@@ -50,7 +50,7 @@ def generate_d3fend_playbook(identified_techniques, api_key):
     
     # Configure Gemini
     genai.configure(api_key=api_key)
-    model = genai.GenerativeModel('gemini-2.5-flash')
+    model = genai.GenerativeModel('gemini-3.8-flash')
 
     # Construct the Prompt
     tech_list_str = "\n".join([f"- {t}" for t in identified_techniques])

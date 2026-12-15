@@ -39,7 +39,7 @@ def analyze_single_line(log_template, api_key):
     if not api_key: return "Error: No API Key"
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-2.5-flash')
+        model = genai.GenerativeModel('gemini-3.8-flash')
         prompt = f"""
         You are a security log analyzer.
         Classify this log pattern into ONE category.
@@ -65,7 +65,7 @@ def generate_executive_summary(attacks_list, api_key):
     if not api_key or not attacks_list: return "No significant threats detected."
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-2.5-flash')
+        model = genai.GenerativeModel('gemini-3.8-flash')
         unique_attacks = list(set(attacks_list))
         attacks_str = ", ".join(unique_attacks)
         

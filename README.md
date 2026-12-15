@@ -10,7 +10,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-CORTEX--ATTACK--Classifier--v1-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/muhaimin25/CORTEX-ATTACK-Classifier-v1)
-[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-2.5%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+[![Google Gemini](https://img.shields.io/badge/Google%20Gemini-3.8%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![VirusTotal](https://img.shields.io/badge/VirusTotal-API%20v3-394EFF?style=for-the-badge&logo=virustotal&logoColor=white)](https://developers.virustotal.com/)
 
 [About](#about) • [Key Features](#key-features) • [Hugging Face Model](#hugging-face-model) • [Project Structure](#project-structure) • [Quickstart](#quickstart) • [Tech Stack](#tech-stack)
@@ -29,7 +29,7 @@
 
 ### 1. Threat Text Analysis (BERT + Gemini)
 - **ATT&CK Technique Classification**: Uses a fine-tuned transformer model (`muhaimin25/CORTEX-ATTACK-Classifier-v1`) to map unstructured threat descriptions to MITRE ATT&CK technique IDs and names.
-- **Automated D3FEND Playbooks**: Sends identified techniques to `gemini-2.5-flash` to generate structured Tier-3 SOC defense playbooks with specific D3FEND countermeasure IDs and actionable mitigation steps.
+- **Automated D3FEND Playbooks**: Sends identified techniques to `gemini-3.8-flash` to generate structured Tier-3 SOC defense playbooks with specific D3FEND countermeasure IDs and actionable mitigation steps.
 
 ### 2. Log Hunter (Log Distillation & IoC Enrichment)
 - **Log Distillation (`LogIngestor`)**: Compresses raw `.log` and `.txt` files into unique structural templates by masking dynamic tokens (IPv4 addresses, timestamps, hex addresses, UUIDs, standalone numbers) while preserving security-critical ports and HTTP status codes (`200`, `401`, `403`, `404`, `500`, etc.).
@@ -109,5 +109,5 @@ streamlit run app.py
 
 - **Frontend / UI**: [Streamlit](https://streamlit.io/)
 - **NLP / Classification**: [Hugging Face Transformers](https://huggingface.co/transformers/), [PyTorch](https://pytorch.org/)
-- **Generative AI**: [Google Gemini (`gemini-2.5-flash`)](https://ai.google.dev/)
+- **Generative AI**: [Google Gemini (`gemini-3.8-flash`)](https://ai.google.dev/)
 - **Threat Intel Enrichment**: [VirusTotal API v3](https://developers.virustotal.com/)
