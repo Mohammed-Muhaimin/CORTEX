@@ -1,0 +1,11 @@
+[theme]
+# Set background to a dark, professional look
+backgroundColor = "#0E1117"
+# Set the secondary background for sidebars/widgets (a slightly lighter dark)
+secondaryBackgroundColor = "#262730"
+# Set primary color for buttons/accents (a techy blue/purple)
+primaryColor = "#4D38FF"
+# Set the main text color to white/off-white
+textColor = "#FAFAFA"
+# Use a wide layout by default
+# layout = "wide"

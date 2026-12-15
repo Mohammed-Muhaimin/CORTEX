@@ -1,0 +1,7 @@
+streamlit
+transformers
+torch
+google-generativeai
+huggingface_hub
+pandas
+requests
